@@ -15,4 +15,4 @@ Screenshot of the french UI with dark mode :
 
 ## Wait a minute ! Want to check the price of Bitcoin ? For Free.
 All data ? Past, present and future ?
-Check https://onfray.info/bitcoin/price.html
+Check https://onfray.info/bitcoin/index.php
