@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Bitcoin calendar</title>
+    <link rel="icon" type="image/png" href="/bitcoin/calendar-icons-192.png" />
     <style>
         body {
             font-family: Arial, sans-serif;
@@ -25,10 +25,10 @@
             box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
             text-align: center;
             max-width: 90%;
-            width: 470px;
+            width: 370px;
         }
 
-        #price {
+        #price, #calics {
             font-size: 1.5em;
             color: #333;
             white-space: pre-wrap;
@@ -39,9 +39,16 @@
             color: #222;
         }
 
-        #qrcode {
-            display: none;
-        }
+/* Animation clignotante */
+    .blink {
+  animation: blink 0.8s alternate 4;
+}
+
+    @keyframes blink {
+      0%   { background: lightblue; }
+      100% { background: orange; }
+    }
+
 
         /* Media query for devices with a max width of 600px */
         @media (max-width: 600px) {
@@ -99,15 +106,77 @@
         <h1>
             <div id="title">Calendrier Bitcoin</div>
         </h1>
-        <div id="price">load</div>
-        <button id="share" type="button"> share... </button>
-        <button id="donate" type="button"> donate... </button>
-        <div id="qrcode"><img src="/bitcoin/qrcode.png"><br>
-            <a href="bitcoin:bc1qegafwn5xflxesxvke54x7e5k4ku8h724tkqhgf">bc1qegafwn5xflxesxvke54x7e5k4ku8h724tkqhgf</a>
-        </div>
+        <div id="price">loading...</div>
+        <div id="calics"></div>
+        <button id="priceurl" type="button" onclick="window.location.href='/bitcoin/';">price</button>
+        <button id="share" type="button">share </button>
+        <button id="notificationButton" type="button">notifications</button>
     </div>
     <script>
+        // Détecte la langue du navigateur
+let shortLang = navigator.languages && navigator.languages[0] || navigator.language || navigator.userLanguage;
+if (shortLang.includes("fr")) shortLang = "fr";
+else shortLang = "en";
+// Variable to track notification permission
+let notifOK = false;
 
+document.addEventListener('DOMContentLoaded', () => {
+    const button = document.getElementById('notificationButton');
+
+    if (!button) return;
+
+    function updateNotificationButton() {
+        if (!('Notification' in window)) {
+            button.textContent = '🔕 Notifications ';
+            return;
+        }
+
+        switch (Notification.permission) {
+            case 'granted':
+                button.textContent = '🔔 Notifications ';
+                notifOK = true;
+                break;
+
+            case 'denied':
+                button.textContent = '🔕 Notifications ';
+                break;
+
+            default:
+                button.textContent = '🔔 Notifications ';
+        }
+    }
+
+    button.addEventListener('click', async () => {
+        if (!('Notification' in window)) {
+            if (shortLang === "fr") alert('Ce navigateur ne supporte pas les notifications.');
+            else alert('This browser does not support desktop notification.');
+            return false;
+        }
+
+        if (Notification.permission === 'granted') {
+            alert('Notifications 👍');
+            notifOK = true;
+            return;
+        }
+
+        if (Notification.permission === 'denied') {
+            alert('Notifications 👎');
+            return;
+        }
+
+        const permission = await Notification.requestPermission();
+
+        updateNotificationButton();
+
+        if (permission === 'granted') {
+            new Notification('Bitcoin Research Lab', {
+                body: 'Notifications OK 👍',
+            });
+        }
+    });
+
+    updateNotificationButton();
+});
 
         document.getElementById('share').addEventListener('click', event => {
             if (navigator.share) {
@@ -115,74 +184,102 @@
                     title: 'Bitcoin Calendar',
                     url: 'https://onfray.info/bitcoin/calendar.html'
                 }).then(() => {
-                    //console.log('Thanks for sharing!');
+                    console.log('Thanks for sharing!');
                 })
-                //.catch(console.error);
+                .catch(console.error);
             }
         });
 
-        let shortLang = navigator.languages && navigator.languages[0] || navigator.language || navigator.userLanguage;
-        if (shortLang.includes("fr")) shortLang = "fr";
-        else shortLang = "en";
+        // Average time between ATH and halving is 900 days (2.5 years)
+        const betweenAThandHalving = 900;
+        let previousBlock = 0;
 
-        function split75(str) {
-            return str.match(/.{1,75}/g).map(s => s + " \r\n ").join('');
-        }
-
-        function ajouterEventHalving(date, decal, summary, desc = '') {
+        function ajouterEvenement(date, decal, summary, desc = '') {
             const stampDate = new Date(date - (decal * 86400 * 1000)).toLocaleDateString(navigator.language, {
                 year: 'numeric',
                 month: 'long',
                 day: 'numeric',
                 weekday: 'long',
             });
-            return `${stampDate}\r\n${split75(`${summary}`)}${split75(`${desc}`)}\r\n`;
+            return `${stampDate}\r\n${`${summary} \r\n `}${`${desc} \r\n `}\r\n`;
         }
+        
+        function pwrLawATH(dateString) {
+            const A = 3.4896e-18;
+            const alpha = 5.9762;
+            const t1 = 0; // Jour 0 = 3 janvier 2009
+            const origin = new Date("2009-01-03");
+            const date = new Date(dateString);
+
+            if (isNaN(date)) {
+                throw new Error("Date invalide");
+            }
+
+            const msPerDay = 1000 * 60 * 60 * 24;
+            const t = Math.floor((date - origin) / msPerDay);
+
+            return A * Math.pow((t - t1), alpha);
+}
+
+
+    function flashDiv() {
+      const div = document.getElementById('price');
+      div.classList.add('blink');
+    }
 
         async function fetchBlockLeft() {
             const intervalleBlocks = 210000;
-            const apiUrl = 'https://api.blockcypher.com/v1/btc/main';
+            const apiUrl =  'https://mempool.space/api/blocks/tip/height';
             const langA = Array;
-
+            flashDiv();
             try {
                 let response = await fetch(apiUrl);
                 if (!response.ok) {
-                    throw new Error(`Error w URL: ${response.statusText}`);
+                    throw new Error(`Error with URL: ${response.statusText}`);
                 }
 
-                let tabBtc = await response.json();
+                let btcHeight = await response.json();
+                let numeroHalving = Math.ceil(btcHeight / intervalleBlocks);
+                let blocksLeft = (numeroHalving * intervalleBlocks) - btcHeight;
+                // Notify user if a new block has been mined
+                if (previousBlock > 0 && previousBlock !== btcHeight) {
+                    notifOK && new Notification('Bitcoin Research Lab', {body: 'LIVE ! New block mined : ' + btcHeight});
+                }
 
-                let numeroHalving = Math.ceil(tabBtc.height / intervalleBlocks);
-                let blocksLeft = (numeroHalving * intervalleBlocks) - tabBtc.height;
+                previousBlock = btcHeight;
+
                 let minutesLeft = blocksLeft * 10;
-                let minutesLeftApprox = Math.ceil(minutesLeft * 98.13 / 100);
+                //The average interval between a random time and the next block was 9:38. Only 11 seconds apart or 1.87% apart. (98.13%)
+                const averageBlockTimeReduc = 98.13 / 100;
+                let minutesLeftApprox = Math.ceil(minutesLeft * averageBlockTimeReduc);
                 let nextHalvingApprox = Date.now() + (minutesLeftApprox * 60 * 1000);
+                let nextHalvingApprox4Y = nextHalvingApprox + Math.ceil(4 * 365 * 24 * 60 * 60 * 1000 * averageBlockTimeReduc);
+                let nextATHApprox4Y = nextHalvingApprox4Y - (betweenAThandHalving * 24 * 60 * 60 * 1000);
+                let pcentRcession = 1-((new Date(nextATHApprox4Y).getFullYear()-2009)/(2140-2009));
+                let nextATHPrice = Math.ceil(pcentRcession*pwrLawATH(nextATHApprox4Y));
 
-                langA["en"] = ["It's time to sell !", "It's time to buy !", `Estimated halving time: ${new Date(nextHalvingApprox).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} \r\nBlocks until halving #${numeroHalving}: ${blocksLeft}.`, '😍 Share', 'Bitcoin calendar', '❤️ Donate'];
-                langA["fr"] = ["C'est le moment de vendre !", "C'est le moment d'acheter !", `Le halving n°${numeroHalving} est prévu pour ${new Date(nextHalvingApprox).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} \r\nIl reste ${blocksLeft} blocs.`, '😍 Partager', 'Calendrier Bitcoin', '❤️ Donner'];
+                langA["en"] = ["It's time to sell !", "It's time to buy !", `Estimated halving time: ${new Date(nextHalvingApprox).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} \r\nBlocks until halving #${numeroHalving}: ${blocksLeft}.`, '📤 Share', 'Bitcoin calendar', '💲 Price', `The estimated price is about $${nextATHPrice}.`];
+                langA["fr"] = ["C'est le moment de vendre !", "C'est le moment d'acheter !", `Le halving n°${numeroHalving} est prévu pour ${new Date(nextHalvingApprox).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} \r\nIl reste ${blocksLeft} blocs.`, '📤 Partager', 'Calendrier Bitcoin', 'Prix en 💲', `Le prix estimatif serait de $${nextATHPrice}.`];
                 const lang = langA[shortLang];
 
-                let cal = ajouterEventHalving(nextHalvingApprox, 910, "📈 Bitcoin ATH 📈", lang[0]);
-                cal += ajouterEventHalving(nextHalvingApprox, 500, "📉 Bitcoin ATL 📉", lang[1]);
-                cal += ajouterEventHalving(nextHalvingApprox, 0, "🪙 Bitcoin Halving 🪙", lang[2]);
+                let cal = ajouterEvenement(nextHalvingApprox, betweenAThandHalving, "📈 Bitcoin ATH 📈", lang[0]);
+                cal += ajouterEvenement(nextHalvingApprox, 500, "📉 Bitcoin ATL 📉", lang[1]);
+                cal += ajouterEvenement(nextHalvingApprox, 0, "✂️ Bitcoin Halving ✂️", lang[2]);
+                cal += ajouterEvenement(nextHalvingApprox4Y, betweenAThandHalving, "🚀 Predict Bitcoin ATH 🚀", lang[6]);
 
                 document.getElementById('price').innerText = cal;
                 document.getElementById('share').innerText = lang[3];
                 document.getElementById('title').innerText = lang[4];
-                document.getElementById('donate').innerText = lang[5];
+                document.getElementById('priceurl').innerText = lang[5];
+                
             } catch (error) {
                 document.getElementById('price').innerText = 'Error: ' + error.message;
             }
         }
 
         fetchBlockLeft();
-        setInterval(fetchBlockLeft, 500000);
+        setInterval(fetchBlockLeft, 540000);//9 minutes
 
-        document.getElementById("donate").addEventListener("click", (event) => {
-            let qr = document.getElementById("qrcode");
-            if (qr.style.display != "block") qr.style.display = "block";
-            else qr.style.display = "none";
-        });
     </script>
 </body>
 
