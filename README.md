@@ -7,7 +7,7 @@ Know your future with these page : All time low, All time HIGH and halving dates
 Features :
 * automatic language (english or french)
 * automatic bright/dark mode display
-* auto reload every 5 minutes
+* auto refresh every 5 minutes
 * dynamic single page, you can save it and load it from your computer if you want
 
 Screenshot of the french UI with dark mode :
